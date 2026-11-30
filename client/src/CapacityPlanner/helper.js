@@ -42,7 +42,7 @@ export function getBalancePcs(orderQuantity, totalSplitedPcs) {
 }
 
 export const orderAssignment = (orders, setOrders, order, line, pcs, days, startDate, endDate, holidays) => {
-    if (!styleTypeMatchingWarningMessage(line, order)) return
+    // if (!styleTypeMatchingWarningMessage(line, order)) return
     let orderIndex = findItemIndex(orders, order.id);
     const newOrders = structuredClone(orders);
     let learningCurveItems = (newOrders[orderIndex]?.["lines"] || []).find(i => i.id == line.id)?.learningCurveItems || [];

@@ -30,13 +30,19 @@ const OrderFormNew = () => {
   const [searchOrderNo, setSearchOrderNo] = useState("")
   const [searchStyleNo, setSearchStyleNo] = useState("")
   const [searchDeliveryDate, setSearchDeliveryDate] = useState("")
+  const [searchOrderDate, setSearchOrderDate] = useState("")
   const [searchBuyerName, setSearchBuyerName] = useState("")
   const [searchQty, setSearchQty] = useState("")
   const [currentPage, setCurrentPage] = useState(1);
 
+  // go back to the first page whenever a filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchOrderNo, searchStyleNo, searchDeliveryDate, searchOrderDate, searchBuyerName, searchQty]);
 
   const searchFields = {
     searchOrderNo,
+    searchOrderDate,
     searchStyleNo,
     searchDeliveryDate,
     searchBuyerName,
@@ -282,6 +288,8 @@ const OrderFormNew = () => {
               setSearchStyleNo={setSearchStyleNo}
               searchDeliveryDate={searchDeliveryDate}
               setSearchDeliveryDate={setSearchDeliveryDate}
+              searchOrderDate={searchOrderDate}
+              setSearchOrderDate={setSearchOrderDate}
               searchBuyerName={searchBuyerName}
               setSearchBuyerName={setSearchBuyerName}
               searchQty={searchQty}

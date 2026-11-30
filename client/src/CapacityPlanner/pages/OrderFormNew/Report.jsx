@@ -14,6 +14,8 @@ const Report = ({ orders, setId, onDelete, onView, allData,
     setSearchStyleNo,
     searchDeliveryDate,
     setSearchDeliveryDate,
+    searchOrderDate,
+    setSearchOrderDate,
     searchBuyerName,
     setSearchBuyerName,
     searchQty,
@@ -42,7 +44,7 @@ const Report = ({ orders, setId, onDelete, onView, allData,
         return (
             <div className="h-10 w-full flex flex-col sm:flex-row justify-between items-center p-2 bg-white border-t border-gray-200 ">
                 <div className="text-sm text-gray-600 mb-2 sm:mb-0">
-                    Showing {indexOfFirstItem + 1} to {Math.min(indexOfLastItem, allData?.data?.length)} of {allData?.length} entries
+                    Showing {allData?.totalCount ? indexOfFirstItem + 1 : 0} to {Math.min(indexOfLastItem, allData?.data?.length || 0)} of {allData?.totalCount || 0} entries
                 </div>
                 <div className="flex gap-1">
                     <button
@@ -154,6 +156,10 @@ const Report = ({ orders, setId, onDelete, onView, allData,
                                         <div>Order No</div>
 
                                     </th>
+                                    <th className="w-40  px-3   font-bold text-[13px] text-gray-900  text-center ">
+                                        <div>Order Date</div>
+
+                                    </th>
                                     <th className=" px-3  font-bold text-[13px]  text-gray-900  text-center w-48">
                                         <div>Customer / Buyer</div>
 
@@ -191,6 +197,17 @@ const Report = ({ orders, setId, onDelete, onView, allData,
                                             value={searchOrderNo}
                                             onChange={(e) => {
                                                 setSearchOrderNo(e.target.value);
+                                            }}
+                                        />
+                                    </th>
+                                    <th className="  px-1 font-bold text-[13px]  text-gray-900  text-center w-32">
+                                        <input
+                                            type="text"
+                                            className="text-black h-5 bg-white  w-full  px-1 focus:outline-none border  border-gray-400 rounded-md"
+                                            placeholder="Search"
+                                            value={searchOrderDate}
+                                            onChange={(e) => {
+                                                setSearchOrderDate(e.target.value);
                                             }}
                                         />
                                     </th>
@@ -259,6 +276,13 @@ const Report = ({ orders, setId, onDelete, onView, allData,
                                 </tbody>
                             ) : (
                                 <tbody className="border-2">
+                                    {(currentItems || []).length === 0 && (
+                                        <tr>
+                                            <td colSpan={8} className="py-4 text-center text-[13px] text-gray-500">
+                                                No records found
+                                            </td>
+                                        </tr>
+                                    )}
                                     {(currentItems ? currentItems : []).map((dataObj, index) => {
 
                                         return (
@@ -274,6 +298,9 @@ const Report = ({ orders, setId, onDelete, onView, allData,
                                                 </td>
 
                                                 <td className="py-1.5 text-left">{dataObj.orderNo} </td>
+                                                <td className="py-1.5 text-left">
+                                                    {dataObj.createdAt ? getDateFromDateTimeFormatToDisplay(dataObj.createdAt) : ""}
+                                                </td>
                                                 <td className="py-1.5 text-left">{dataObj.buyer} </td>
 
 

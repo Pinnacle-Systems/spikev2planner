@@ -13,9 +13,10 @@ const prisma = new PrismaClient()
 
 const getDateFromDateTime = (dateTime) => moment.utc(dateTime).format("DD-MM-YYYY")
 
-function manualFilterSearchData(dDate, data) {
+function manualFilterSearchData(dDate, data, orderDate) {
     return (data || [])?.filter(item =>
-        (dDate ? String(getDateFromDateTime(item.dDate)).includes(dDate) : true)
+        (dDate ? String(getDateFromDateTime(item.dDate)).includes(dDate.trim()) : true) &&
+        (orderDate ? String(getDateFromDateTime(item.createdAt)).includes(orderDate.trim()) : true)
     )
 }
 
@@ -25,6 +26,7 @@ async function get(req) {
         searchOrderNo,
         searchStyleNo,
         searchDeliveryDate,
+        searchOrderDate,
         searchBuyerName,
         searchQty
     } = req.query;
@@ -111,7 +113,7 @@ async function get(req) {
 
     if (pagination) {
 
-        out = manualFilterSearchData(searchDeliveryDate, out)
+        out = manualFilterSearchData(searchDeliveryDate, out, searchOrderDate)
         out = out.filter((item) =>
             (!searchOrderNo ||
                 item.orderNo?.toLowerCase().includes(searchOrderNo.toLowerCase())) &&
