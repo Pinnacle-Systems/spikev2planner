@@ -139,10 +139,10 @@ export const findDays = (pcs, line) => {
     let days = 0;
     let allocatablePcs = 0;
     for (let i = 0; i < learningCurveItems.length; i++) {
-        allocatablePcs += getCurrentCapacity(parseInt(learningCurveItems[i]?.percentage || 0), line.capacity);
+        allocatablePcs += getCurrentCapacity(parseInt(learningCurveItems[i]?.percentage || 0), learningCurveItems[i]?.maxCapacity || line.capacity);
         days++;
     }
-    days += Math.ceil((pcs - allocatablePcs) / getCurrentCapacity(parseInt(learningCurveItems[learningCurveItems.length - 1]?.percentage), line.capacity));
+    days += Math.ceil((pcs - allocatablePcs) / getCurrentCapacity(parseInt(learningCurveItems[learningCurveItems.length - 1]?.percentage), learningCurveItems[learningCurveItems.length - 1]?.maxCapacity || line.capacity));
     return days
 }
 export const findPcs = (targetDays, line) => {
@@ -151,7 +151,7 @@ export const findPcs = (targetDays, line) => {
     let days = 0;
     let allocatablePcs = 0;
     for (let i = 0; i < learningCurveItems.length; i++) {
-        allocatablePcs += getCurrentCapacity(parseInt(learningCurveItems[i]?.percentage || 0), line.capacity);
+        allocatablePcs += getCurrentCapacity(parseInt(learningCurveItems[i]?.percentage || 0), learningCurveItems[i]?.maxCapacity || line.capacity);
         days++;
     }
     return allocatablePcs

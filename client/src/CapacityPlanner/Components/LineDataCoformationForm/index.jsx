@@ -242,8 +242,12 @@ const LineDataConformationForm = () => {
     split,
     currentOrder, currentDate, currentLine,
     orders, setOrders,
-    holidays, setIsModified
+    holidays, setIsModified,
+    selectedUnit, units
   } = useContext(CapacityPlannerContext);
+
+  // Unit currently chosen in the Capacity Planner header (name comes from the Unit master list)
+  const selectedUnitName = (units || []).find(unit => String(unit.id) === String(selectedUnit))?.name || "";
 
   const [lineItems, setLineItems] = useState([]);
   const [allPcs, setAllpcs] = useState(false)
@@ -279,6 +283,12 @@ const LineDataConformationForm = () => {
     // 1. Restrict assignment to current week or above
     if (isDateInPreviousWeek(currentLineDetails?.startDate)) {
       toast.warning("Cannot assign order to a previous week. Start date must be in current week or later.");
+      return;
+    }
+
+    // Every learning curve day needs a style: its Max Capacity drives the Pcs
+    if (learningCurveItems.some(i => i.percentage && !i.styleId)) {
+      toast.warning("Select a Style for every Learning Curve day...!");
       return;
     }
 
@@ -380,9 +390,9 @@ const LineDataConformationForm = () => {
           <GridForm />
         </div>
         :
-        <form className={`w-[800px] max-w-full flex flex-col gap-4 p-1`} onSubmit={handleNoSplit} >
+        <form className={`w-[950px] max-w-[92vw] flex flex-col gap-4 p-1`} onSubmit={handleNoSplit} >
           <div className='flex items-baseline justify-between'>
-            <h2 className='text-base font-semibold text-slate-800'>Line schedule details - {currentLine?.name}</h2>
+            <h2 className='text-base font-semibold text-slate-800'>Line schedule details - {currentLine?.name}{selectedUnitName ? ` (${selectedUnitName})` : ''}</h2>
             {formattedDeliveryDate && (
               <span className='text-xs font-medium text-slate-500'>
                 Del. Date: <strong className='text-slate-700'>{formattedDeliveryDate}</strong>
@@ -399,14 +409,16 @@ const LineDataConformationForm = () => {
             </div>
           )}
 
-          <div className='max-h-48 overflow-y-auto rounded-lg border border-slate-200 shadow-sm bg-white'>
+          {/* 50 / 50 split: schedule summary on the left, day-wise learning curve on the right */}
+          <div className='grid grid-cols-1 lg:grid-cols-2 gap-4 items-start'>
+          <div className='min-w-0 max-h-52 overflow-auto rounded-lg border border-slate-200 shadow-sm bg-white'>
             <table className='w-full table-fixed border-collapse bg-white'>
               <colgroup>
                 <col className='w-10' />
                 <col />
-                <col className='w-36' />
-                <col className='w-36' />
-                <col className='w-28' />
+                <col className='w-32' />
+                <col className='w-32' />
+                <col className='w-24' />
               </colgroup>
               <thead className='sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_0_rgba(226,232,240,1)]'>
                 <tr>
@@ -486,7 +498,8 @@ const LineDataConformationForm = () => {
             </table>
           </div>
 
-          <LearningCurveInputGrid learningCurveItems={learningCurveItems} setLearningCurveItems={setLearningCurveItems} lineItems={lineItems} setLineItems={setLineItems} />
+          <LearningCurveInputGrid learningCurveItems={learningCurveItems} setLearningCurveItems={setLearningCurveItems} lineItems={lineItems} setLineItems={setLineItems} showStyle />
+          </div>
 
           <div className='flex justify-end gap-3 border-t border-slate-200 pt-4'>
             {/* <button autoFocus id='manualSelect' className='bg-blue-200 w-20 text-blue-700 p-1 rounded hover:bg-blue-300 text-xs'

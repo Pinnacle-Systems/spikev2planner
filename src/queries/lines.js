@@ -37,7 +37,8 @@ export async function getPlannedOrdersReport() {
                     ? parseFloat(learningCurveItems[i]?.percentage || 0)
                     : parseFloat(learningCurveItems[learningCurveItems.length - 1]?.percentage || 0))
                 : defaultEfficiency;
-            const currentDatePcs = Math.round((currentEfficiency * lineCapacity) / 100);
+            const currentRowCapacity = learningCurveItems[Math.min(i, learningCurveItems.length - 1)]?.maxCapacity || lineCapacity;
+            const currentDatePcs = Math.round((currentEfficiency * currentRowCapacity) / 100);
             const balanceQty = totalPcs - totalProductionSchedulePcs;
             const allocationQty = currentDatePcs > balanceQty
                 ? Math.max(0, balanceQty)

@@ -15,3 +15,4 @@ export { default as CityMaster } from "./CityMaster";
 export { default as EmployeeMaster } from "./EmployeeMaster";
 export { default as DepartmentMaster } from "./DepartmentMaster";
 export { default as EmployeeCategoryMaster } from "./EmployeeCategoryMaster";
+export { default as StyleMaster } from "./StyleMaster";

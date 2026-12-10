@@ -55,6 +55,10 @@ const useInvalidateTags = () => {
             payload: ["Department"],
         },
         {
+            type: `capacityStyleMaster/invalidateTags`,
+            payload: ["CapacityStyle"],
+        },
+        {
             type: `employeeMaster/invalidateTags`,
             payload: ["Employee"],
         },

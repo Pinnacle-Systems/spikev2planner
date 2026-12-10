@@ -275,6 +275,9 @@ async function updateMany(req) {
                     Orders: { select: { id: true } }
                 }
             })
+            // Style Master is the source of truth for Max Capacity of a learning-curve day
+            const styleIds = [...new Set((order.lines || []).flatMap(line => (line?.learningCurveItems || []).map(item => parseInt(item?.styleId)).filter(Number.isInteger)))];
+            const styleCapacity = new Map((styleIds.length ? await tx.style.findMany({ where: { id: { in: styleIds } } }) : []).map(style => [style.id, style.maxCapacity]));
             const parseDateToDbDate = (val) => {
                 if (!val) return null;
                 if (typeof val === 'string') {
@@ -321,7 +324,15 @@ async function updateMany(req) {
                                     efficiency: parseFloat(line.efficiency || 0),
                                     capacity: parseFloat(line.capacity || 0),
                                     learningCurveItems: {
-                                        create: (line?.learningCurveItems || []).map(orderLine => ({ percentage: parseFloat(orderLine.percentage || 0) }))
+                                        create: (line?.learningCurveItems || []).map(orderLine => {
+                                            const styleId = parseInt(orderLine.styleId);
+                                            const hasStyle = styleCapacity.has(styleId);
+                                            return {
+                                                percentage: parseFloat(orderLine.percentage || 0),
+                                                styleId: hasStyle ? styleId : null,
+                                                maxCapacity: hasStyle ? styleCapacity.get(styleId) : null,
+                                            };
+                                        })
                                     }
                                 }
                             }),

@@ -1,4 +1,5 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FaChevronDown } from "react-icons/fa";
 import Modal from "../../UiComponents/Modal";
 
@@ -16,6 +17,12 @@ const SearchableTableCellSelect = forwardRef(({
   addNewModalWidth = "w-[40%] h-[45%]",
   movedToNextSaveNewRef,
   handlers,
+  // Render the list in document.body (fixed position) so it is not clipped by a scrolling parent
+  portal = false,
+  // Optional list states: while options are being fetched / when the fetch failed / when there are none
+  loading = false,
+  errorMessage = "",
+  emptyMessage = "No matches",
 }, ref) => {
   const containerRef = useRef(null);
   const inputRef = useRef(null);
@@ -32,6 +39,7 @@ const SearchableTableCellSelect = forwardRef(({
   const [highlightedIndex, setHighlightedIndex] = useState(-2);
   const [showAddNew, setShowAddNew] = useState(false);
   const [openUp, setOpenUp] = useState(false);
+  const [portalPos, setPortalPos] = useState(null);
 
   const selectedOption = useMemo(
     () => options.find((option) => String(option.value) === String(value)),
@@ -69,6 +77,28 @@ const SearchableTableCellSelect = forwardRef(({
       .filter((item) => item.score > 0)
       .sort((a, b) => b.score - a.score);
   }, [options, search]);
+
+  useLayoutEffect(() => {
+    if (!portal || !isOpen) return undefined;
+    const updatePosition = () => {
+      if (!containerRef.current) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const goUp = spaceBelow < 200 && rect.top > spaceBelow;
+      setPortalPos({
+        left: rect.left,
+        width: Math.max(rect.width, 160),
+        ...(goUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+      });
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [portal, isOpen]);
 
   const handleBlur = (event) => {
     // Check if the focus is moving to an element outside the container
@@ -147,6 +177,61 @@ const SearchableTableCellSelect = forwardRef(({
   };
 
   const displayValue = (isOpen && isSearching) ? search : selectedOption?.label || "";
+
+  const dropdownList = (
+    <div
+      ref={listRef}
+      // NB: "fixed" is a class, not an inline style: index.css hides any div[style*="position: fixed"]
+      style={portal ? portalPos : undefined}
+      className={`${portal ? "fixed z-[10000]" : `absolute left-0 z-40 w-full ${openUp ? "bottom-[calc(100%+4px)]" : "top-[calc(100%+4px)]"}`} max-h-48 overflow-auto border border-slate-300 bg-white shadow-lg`}
+    >
+      {childComponent && (
+        <button
+          type="button"
+          className={`block w-full border-b border-slate-100 px-2 py-1.5 text-left text-[11px] font-semibold text-blue-600 ${highlightedIndex === -1 ? 'bg-blue-50' : 'hover:bg-blue-50'
+            }`}
+          onMouseDown={(event) => {
+            event.preventDefault();
+            setIsOpen(false);
+            setSearch("");
+            setShowAddNew(true);
+          }}
+          onMouseEnter={() => setHighlightedIndex(-1)}
+        >
+          {addNewLabel}
+        </button>
+      )}
+
+      {loading ? (
+        <div className="px-2 py-1 text-[11px] text-slate-500">Loading...</div>
+      ) : errorMessage ? (
+        <div className="px-2 py-1 text-[11px] text-red-600">{errorMessage}</div>
+      ) : filteredOptions.length > 0 ? (
+        filteredOptions?.map((option, index) => (
+          <button
+            ref={handlers?.secondInputRef}
+            key={option.value}
+            type="button"
+            className={`block w-full border-b border-slate-100 px-2 py-1 text-left text-[11px] transition-colors ${index === highlightedIndex
+              ? "bg-blue-600 text-white"
+              : String(option.value) === String(value)
+                ? "bg-blue-50 font-medium text-blue-600"
+                : "text-slate-700 hover:bg-slate-50"
+              }`}
+            onMouseDown={(event) => {
+              event.preventDefault();
+              commitSelection(option.value);
+            }}
+            onMouseEnter={() => setHighlightedIndex(index)}
+          >
+            {option.label}
+          </button>
+        ))
+      ) : (
+        <div className="px-2 py-1 text-[11px] text-slate-500">{options.length === 0 ? emptyMessage : "No matches"}</div>
+      )}
+    </div>
+  );
 
   return (
     <div
@@ -292,55 +377,7 @@ const SearchableTableCellSelect = forwardRef(({
 
       <FaChevronDown className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 text-[10px] text-slate-500" />
 
-      {isOpen && !disabled && (
-        <div
-          ref={listRef}
-          className={`absolute left-0 z-40 max-h-48 w-full overflow-auto border border-slate-300 bg-white shadow-lg ${openUp ? "bottom-[calc(100%+4px)]" : "top-[calc(100%+4px)]"
-            }`}
-        >
-          {childComponent && (
-            <button
-              type="button"
-              className={`block w-full border-b border-slate-100 px-2 py-1.5 text-left text-[11px] font-semibold text-blue-600 ${highlightedIndex === -1 ? 'bg-blue-50' : 'hover:bg-blue-50'
-                }`}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                setIsOpen(false);
-                setSearch("");
-                setShowAddNew(true);
-              }}
-              onMouseEnter={() => setHighlightedIndex(-1)}
-            >
-              {addNewLabel}
-            </button>
-          )}
-
-          {filteredOptions.length > 0 ? (
-            filteredOptions?.map((option, index) => (
-              <button
-                ref={handlers?.secondInputRef}
-                key={option.value}
-                type="button"
-                className={`block w-full border-b border-slate-100 px-2 py-1 text-left text-[11px] transition-colors ${index === highlightedIndex
-                  ? "bg-blue-600 text-white"
-                  : String(option.value) === String(value)
-                    ? "bg-blue-50 font-medium text-blue-600"
-                    : "text-slate-700 hover:bg-slate-50"
-                  }`}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  commitSelection(option.value);
-                }}
-                onMouseEnter={() => setHighlightedIndex(index)}
-              >
-                {option.label}
-              </button>
-            ))
-          ) : (
-            <div className="px-2 py-0 text-[11px] text-slate-500">No matches</div>
-          )}
-        </div>
-      )}
+      {isOpen && !disabled && (portal ? (portalPos && createPortal(dropdownList, document.body)) : dropdownList)}
 
       {showAddNew && childComponent && (() => {
         const AddNew = childComponent;

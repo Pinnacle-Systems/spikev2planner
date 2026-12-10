@@ -161,7 +161,7 @@ export function getTotalPcsProductionShouldBeCompletedByYesterday(line, lineObj,
   let totalLineDays = (lineDays - holidaysCount - sundayCount);
   let lineCurrentCapacity = 0;
   for (let i = 0; i < learningCurveItems.length; i++) {
-    lineCurrentCapacity = Math.floor((line?.capacity || 0) * ((learningCurveItems[i]?.percentage || 0) / 100));
+    lineCurrentCapacity = Math.floor((learningCurveItems[i]?.maxCapacity || line?.capacity || 0) * ((learningCurveItems[i]?.percentage || 0) / 100));
     totalPcsProductionShouldBeCompletedByYesterday += lineCurrentCapacity;
   }
   totalPcsProductionShouldBeCompletedByYesterday += (totalLineDays - learningCurveItems.length) * lineCurrentCapacity;

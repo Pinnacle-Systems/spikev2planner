@@ -4,7 +4,7 @@ import secureLocalStorage from "react-secure-storage";
 import { push, remove, clearAll } from "../../../redux/features/opentabs";
 import useOutsideClick from "../../../CustomHooks/handleOutsideClick";
 import { useGetRoleByIdQuery } from "../../../redux/services/RolesMasterService";
-import { CityMaster, CompanyMaster, CountryMaster, DepartmentMaster, EmployeeCategoryMaster, EmployeeMaster, PageGroupMaster, PageMaster, StateMaster, UnitMaster, UserAndRolesMaster } from "..";
+import { CityMaster, CompanyMaster, CountryMaster, DepartmentMaster, EmployeeCategoryMaster, EmployeeMaster, PageGroupMaster, PageMaster, StateMaster, StyleMaster, UnitMaster, UserAndRolesMaster } from "..";
 import CapacityPlanner from "../../../CapacityPlanner/CapacityPlanner";
 import { HolidayCalendar, OrderForm, UnPlannedOrdersReport } from "../../../CapacityPlanner/pages";
 import ProductionReport from "../../../CapacityPlanner/pages/ProductionReport";
@@ -63,6 +63,7 @@ const ActiveTabList = ({ isSuperAdmin }) => {
     "CAPACITY PLANNER": <CapacityPlanner />,
     "USERS & ROLES": <UserAndRolesMaster />,
     "UNIT MASTER": <UnitMaster />,
+    "STYLE MASTER": <StyleMaster />,
     // "ORDER DETAILS FORM": <OrderForm />,
     "HOLIDAYS": <HolidayCalendar />,
     "PLANNED ORDERS": <ProductionReport />,
