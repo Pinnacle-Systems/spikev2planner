@@ -2,7 +2,7 @@ import express from 'express';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 import cors from 'cors';
-import { orders, units, holidays, lines, users, finYear, pages, pageGroup, companies, branches, roles, countries, states, cities, employees, employeeCategories, departments } from './src/routes/index.js';
+import { orders, units, holidays, lines, users, finYear, pages, pageGroup, companies, branches, roles, countries, states, cities, employees, employeeCategories, departments, styles } from './src/routes/index.js';
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -56,6 +56,7 @@ app.use("/units", units);
 app.use("/holidays", holidays);
 app.use("/lines", lines);
 app.use("/finYear", finYear);
+app.use("/styles", styles);
 
 BigInt.prototype['toJSON'] = function () {
   return parseInt(this.toString());

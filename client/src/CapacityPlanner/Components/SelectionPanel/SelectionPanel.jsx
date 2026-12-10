@@ -144,10 +144,14 @@ const SelectionPanel = () => {
 
     return (
         <>
-            <div className="flex items-center gap-2 h-12 px-3 bg-white border-b border-slate-200 text-xs whitespace-nowrap">
+            <div className="flex items-center gap-2 h-12 px-3 py-8 bg-white border-b border-slate-200 text-xs whitespace-nowrap">
 
-                <label className="shrink-0 z-30 flex items-center gap-1.5 h-8 pl-2 pr-1 rounded-md border border-slate-300 bg-white
-                      focus-within:border-orange-600 focus-within:ring-2 focus-within:ring-orange-100">
+                <div className="shrink-0 z-30 flex flex-col">
+                <span className="block text-xs font-bold text-gray-600 leading-[10px] mb-[3px]">Unit</span>
+                {/* blue outline while no unit is chosen */}
+                <label className={`flex items-center gap-1.5 h-8 pl-2 pr-1 rounded-md border bg-white
+                      focus-within:border-orange-600 focus-within:ring-2 focus-within:ring-orange-100
+                      ${selectedUnit ? 'border-slate-300' : 'border-blue-500 ring-2 ring-blue-200'}`}>
                     {/* <select
                     id="unit"
                     name="unit"
@@ -173,6 +177,7 @@ const SelectionPanel = () => {
                     />
 
                 </label>
+                </div>
 
                 <span className="shrink-0 h-5 w-px bg-slate-200" aria-hidden="true" />
 

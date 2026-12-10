@@ -2,7 +2,7 @@ import moment from 'moment';
 import React, { useContext } from 'react'
 import { findHolidaysBetweenDates, findSundaysBetweenDates } from '../../../utils/nationHolidaysHelper';
 import { CapacityPlannerContext } from '../../CapacityPlanner';
-import { adjust, getDateFromDateTimeFormatToDisplay, isCurrentOrderActive, isCurrentOrderLineActive } from '../../helper';
+import { adjust, getDateFromDateTimeFormatToDisplay, isCurrentOrderActive, isCurrentOrderLineActive, segmentKeyOf } from '../../helper';
 import { EMPTY_ALERT_COLOR, GREEN_ALERT_COLOR, ORANGE_ALERT_COLOR, RED_ALERT_COLOR } from '../../../Constants/colors';
 import { getTotalPcsProductionShouldBeCompletedByYesterday } from '../../../utils/helper';
 import { BAN_ICON, VIEW, LOCK_ICON } from '../../../utils/icons';
@@ -14,23 +14,30 @@ const OrderItem = ({
     width = "100%",
     holidays,
     line = null,
+    segment = null,
     fromOrderList,
     startsBefore = false,
     endsAfter = false
 }) => {
 
 
-    const { manualSelect, setCurrentOrder, setCurrentLine, activeLineOrder, productionMode, setCurrentDate,
+    const { manualSelect, setCurrentOrder, setCurrentLine, activeLineOrder, productionMode, setCurrentDate, setCurrentSegmentKey,
         setIsOrderLineDetailOptions, setFindOrder, findOrder, setMonth, setSelectedUnit, setScrollLine, setProductionDetails,
         selectedUnit, setCalendarViewMode,
     } = useContext(CapacityPlannerContext)
 
     const findOrderTimeoutRef = React.useRef(null);
 
+    // The strip this bar draws (an order can have several strips on one line)
+    const lineObj = segment || (order?.lines || []).find(lineItem => parseInt(lineItem.id) === parseInt(line?.id))
+
     function drag(ev) {
-        ev.dataTransfer.setData("order", JSON.stringify(order));
+        // Dragging a bar carries its strip so the drop can MOVE it; dragging from the order list starts a new allocation
+        const payload = (!fromOrderList && lineObj)
+            ? { ...order, __segmentKey: segmentKeyOf(lineObj), __segmentLineId: line?.id }
+            : order;
+        ev.dataTransfer.setData("order", JSON.stringify(payload));
     }
-    const lineObj = (order?.lines || []).find(lineItem => parseInt(lineItem.id) === parseInt(line?.id))
     const totalLineWiseProductionQty = (order.lineWiseProductionData || []).filter(i => i.line === line?.name).reduce((a, c) => a + parseFloat(c?.productionqty || 0), 0)
     const productionPercent = Math.floor(totalLineWiseProductionQty / parseFloat(order.quantity || 0) * 100);
     const balProductionPercent = 100 - productionPercent;
@@ -195,7 +202,7 @@ const OrderItem = ({
                     </td>
 
                     {/* Main cell: row 1 = orderNo | dDate | style, row 2 = other details */}
-                    <td className="py-1 px-2 border border-slate-200 text-left align-top">
+                    <td className="py-1 px-2 border border-slate-200 text-left align-top max-w-0 overflow-hidden">
                         {/* First row */}
                         <div className="flex items-center gap-3 flex-wrap">
                             <span className="font-semibold text-slate-800">{order.orderNo}</span>
@@ -212,7 +219,6 @@ const OrderItem = ({
                                 <span className="text-slate-800 font-semibold">
                                     {order.style}
                                 </span>
-
                             </span>
                             <span className="capitalize">
                                 <span className="text-slate-400 normal-case">Type: </span>
@@ -220,6 +226,12 @@ const OrderItem = ({
                             </span>
 
                         </div>
+                        {order.styleItem && (
+                            <div className="mt-0.5 text-[10px] truncate" title={order.styleItem}>
+                                <span className="font-semibold" style={{ color: '#808080' }}>Style Item: </span>
+                                <span style={{ color: '#000000' }}>{order.styleItem}</span>
+                            </div>
+                        )}
                         <div className="flex items-center gap-3 flex-wrap mt-0.5 text-[10px] text-slate-500">
                             <span className="tabular-nums">
                                 <span className="text-slate-400">Qty: </span>
@@ -253,7 +265,7 @@ const OrderItem = ({
                 :
                 <>
                     {index === 0 ?
-                        <div onMouseOver={(e) => { e.stopPropagation(); }} id={`${order?.id}/${line ? line.id : ""}`}
+                        <div onMouseOver={(e) => { e.stopPropagation(); }} id={`${order?.id}/${line ? line.id : ""}${lineObj ? `/${segmentKeyOf(lineObj)}` : ""}`}
                             draggable={!manualSelect && !order.isReplanned} onDragStart={(e) => { drag(e) }}
                             onDragOver={(e) => { e.preventDefault(); }}
                             onClick={() => {
@@ -261,6 +273,7 @@ const OrderItem = ({
                                 setCurrentOrder(order);
                                 setCurrentLine(line);
                                 setCurrentDate(lineObj?.startDate);
+                                setCurrentSegmentKey(segmentKeyOf(lineObj) || "");
                                 setIsOrderLineDetailOptions(true)
                             }}
                             style={{
@@ -294,6 +307,12 @@ const OrderItem = ({
                                     <b> Style Ref</b>
                                     <div> {order.style} </div>
                                 </div>
+                                {order.styleItem && (
+                                    <div className='grid grid-cols-2'>
+                                        <b> Style Item</b>
+                                        <div> {order.styleItem} </div>
+                                    </div>
+                                )}
                                 <div className='grid grid-cols-2'>
                                     <b> Buyer</b>
                                     <div> {order.buyer} </div>

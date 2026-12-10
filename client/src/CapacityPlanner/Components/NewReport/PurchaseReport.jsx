@@ -15,6 +15,7 @@ import {
   buildGroups,
   fmtDate,
   fmtPcs,
+  sortableValue,
 } from "./productionReportUtils";
 import { Loader } from "../../../Basic/Components";
 
@@ -131,6 +132,7 @@ export default function PurchaseReport({
       return raw.map((item, idx) => ({
         id: item.id || `unplanned_${idx}`,
         orderNo: item.orderNo || "—",
+        orderDate: fmtDate(item.createdAt),
         buyer: item.buyer || "—",
         dDate: fmtDate(item.dDate),
         style: item.style || "—",
@@ -147,6 +149,7 @@ export default function PurchaseReport({
       line: item.line || "—",
       orderNo: item.orderNo || "—",
       style: item.style || "—",
+      orderDate: item.orderDate || "—",
       deliveryDate: item.deliveryDate || "—",
       pcs: Number(item.pcs) || 0,
     }));
@@ -206,7 +209,7 @@ export default function PurchaseReport({
       if (typeof av === "number" && typeof bv === "number") {
         return (av - bv) * sortDir;
       }
-      return String(av ?? "").localeCompare(String(bv ?? "")) * sortDir;
+      return sortableValue(av).localeCompare(sortableValue(bv)) * sortDir;
     });
   }, [filtered, sortKey, sortDir]);
 
@@ -367,6 +370,7 @@ export default function PurchaseReport({
     switch (key) {
       case "date":
       case "deliveryDate":
+      case "orderDate":
       case "dDate":
         return <span className="text-xs text-gray-700">{row[key]}</span>;
 
@@ -657,6 +661,7 @@ export default function PurchaseReport({
       orderNo: 20,
       style: 20,
       deliveryDate: 15,
+      orderDate: 15,
       dDate: 15,
       buyer: 22,
       quantity: 14,

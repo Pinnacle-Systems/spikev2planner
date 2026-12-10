@@ -2,6 +2,7 @@ import prisma from "../models/getPrisma.js";
 import { findWorkingDaysBetweenDates, getCurrentCapacity, getDateFromDateTimeFormatToDisplay } from "../utils/dateHelper.js";
 import { runOracleQuery } from "../utils/db.connection.js";
 import { getMonthName } from "../utils/helper.js";
+import moment from "moment";
 
 export async function getLinesFromERP() {
     return await runOracleQuery("SELECT SHORTCODE as LINENAME FROM GTLINEMAST");
@@ -16,7 +17,8 @@ export async function getPlannedOrdersReport() {
                 select: {
                     orderNo: true,
                     dDate: true,
-                    style: true
+                    style: true,
+                    createdAt: true
                 }
             }
         }
@@ -37,7 +39,8 @@ export async function getPlannedOrdersReport() {
                     ? parseFloat(learningCurveItems[i]?.percentage || 0)
                     : parseFloat(learningCurveItems[learningCurveItems.length - 1]?.percentage || 0))
                 : defaultEfficiency;
-            const currentDatePcs = Math.round((currentEfficiency * lineCapacity) / 100);
+            const currentRowCapacity = learningCurveItems[Math.min(i, learningCurveItems.length - 1)]?.maxCapacity || lineCapacity;
+            const currentDatePcs = Math.round((currentEfficiency * currentRowCapacity) / 100);
             const balanceQty = totalPcs - totalProductionSchedulePcs;
             const allocationQty = currentDatePcs > balanceQty
                 ? Math.max(0, balanceQty)
@@ -52,6 +55,8 @@ export async function getPlannedOrdersReport() {
                 line: line.Line?.name || "",
                 orderNo: line.Orders?.orderNo || "",
                 style: line.Orders?.style || "",
+                // Order Date = Orders.createdAt (a timestamp, shown in the server's local day); empty when missing
+                orderDate: line.Orders?.createdAt ? moment(line.Orders.createdAt).format("DD-MM-YYYY") : "",
                 deliveryDate: getDateFromDateTimeFormatToDisplay(line.Orders?.dDate)
             });
         }

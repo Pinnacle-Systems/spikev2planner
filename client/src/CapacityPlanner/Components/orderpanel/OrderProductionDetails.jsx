@@ -108,17 +108,15 @@ import { CapacityPlannerContext } from '../../CapacityPlanner';
 import {
     findWorkingDaysBetweenDates,
     getCurrentCapacity,
-    getDateFromDateTimeFormatToDisplay
+    getDateFromDateTimeFormatToDisplay,
+    findSegment
 } from '../../helper';
 
 const OrderProductionDetails = () => {
-    const { currentOrder: order, currentLine, holidays } =
+    const { currentOrder: order, currentLine, holidays, currentSegmentKey } =
         useContext(CapacityPlannerContext);
 
-    const lineObj = order?.lines?.find(
-        lineItem => parseInt(lineItem.id) === parseInt(currentLine?.id)
-    );
-    console.log(lineObj, "lineObj");
+    const lineObj = findSegment(order, currentLine?.id, currentSegmentKey);
 
     if (!lineObj || !currentLine) {
         return (
@@ -193,8 +191,9 @@ const OrderProductionDetails = () => {
                 : parseFloat(learningCurveItems[learningCurveItems.length - 1]?.percentage || 0))
             : defaultEfficiency;
 
-        // Calculate pcs matching LearningCurveInputGrid calculation
-        const currentDatePcs = Math.round((currentEfficiency * lineCapacity) / 100);
+        // Calculate pcs matching LearningCurveInputGrid calculation (row Max Capacity from Style Master)
+        const currentRowCapacity = learningCurveItems[Math.min(i, learningCurveItems.length - 1)]?.maxCapacity || lineCapacity;
+        const currentDatePcs = Math.round((currentEfficiency * currentRowCapacity) / 100);
 
         const balanceQty = totalPcs - totalProductionSchedulePcs;
         const allocationQty = currentDatePcs > balanceQty

@@ -50,6 +50,7 @@ export { default as DeliveryChallanApi } from "./DeliveryChallanService"
 export { default as paymentAdjustmentApi } from "./PaymentAdjustmentService"
 export { default as UnitMasterApi } from "./UnitMasterService"
 export { default as LineMasterApi } from "./LineMasterService"
+export { default as styleMasterApi } from "./StyleMasterService"
 
 
 

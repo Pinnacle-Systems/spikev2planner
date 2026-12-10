@@ -111,6 +111,7 @@
 
 import React, { useContext, useMemo, useState, useEffect } from 'react'
 import { Search, X, Inbox, PanelLeftClose, PanelLeftOpen, Layers } from 'lucide-react'
+import { segmentKeyOf } from '../../helper';
 import OrderItem from "./OrderItem"
 import { CapacityPlannerContext } from '../../CapacityPlanner';
 
@@ -162,7 +163,11 @@ const OrderList = ({ isCollapsed: propIsCollapsed, onToggleCollapse: propOnToggl
         const currentOrderIndex = orders.findIndex(ord => parseInt(ord.id) === parseInt(order.id));
         if (currentOrderIndex === -1) return;
         const newOrders = [...orders];
-        newOrders[currentOrderIndex] = { ...newOrders[currentOrderIndex], lines: [] };
+        // A strip dragged from the calendar is unplanned on its own; other strips of the order stay planned
+        const remainingLines = order.__segmentKey
+            ? (newOrders[currentOrderIndex].lines || []).filter(segment => segmentKeyOf(segment) !== order.__segmentKey)
+            : [];
+        newOrders[currentOrderIndex] = { ...newOrders[currentOrderIndex], lines: remainingLines };
         setOrders(newOrders);
     }
 

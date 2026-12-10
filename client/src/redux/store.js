@@ -30,6 +30,7 @@ import {
   paymentAdjustmentApi,
   UnitMasterApi,
   LineMasterApi,
+  styleMasterApi,
 } from "./services"
 import projectPaymentFormApi from "./services/ProjectPaymentService";
 import {
@@ -236,7 +237,8 @@ const commonReducers = {
   [DashboardApi.reducerPath]: DashboardApi.reducer,
   [SalesDashboardApi.reducerPath]: SalesDashboardApi.reducer,
   UnitMaster: UnitMasterApi.reducer,
-  [LineMasterApi.reducerPath]: LineMasterApi.reducer
+  [LineMasterApi.reducerPath]: LineMasterApi.reducer,
+  [styleMasterApi.reducerPath]: styleMasterApi.reducer
 }
 
 
@@ -375,6 +377,7 @@ DashboardApi.middleware,
 SalesDashboardApi.middleware,
 LineMasterApi.middleware,
 UnitMasterApi.middleware,
+styleMasterApi.middleware,
 ];
 
 
