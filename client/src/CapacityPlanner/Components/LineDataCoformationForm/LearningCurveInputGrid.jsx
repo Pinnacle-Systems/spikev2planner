@@ -5,8 +5,9 @@ import { toast } from 'react-toastify'
 import { useGetStyleQuery, useLazyGetStyleByIdQuery } from '../../../redux/services/StyleMasterService'
 import SearchableTableCellSelect from '../../../Basic/ReusabelComponents/SearchableTableCellSelect'
 import StyleMaster from '../../../Basic/Components/StyleMaster'
+import { findSegment, getLearningCurveRowPcs } from '../../helper'
 
-export const LearningCurveInputGrid = ({ setLearningCurveItems, learningCurveItems, readOnly, lineItems, setLineItems, line, showStyle = false }) => {
+export const LearningCurveInputGrid = ({ setLearningCurveItems, learningCurveItems, readOnly, lineItems, setLineItems, line, showStyle = false, available }) => {
     // Styles (name + max capacity) come from Style Master
     // refetchOnMountOrArgChange: the list is re-read every time the popup opens, so it is never stale
     const { data: styleData, isLoading: isStylesLoading, isError: isStylesError } = useGetStyleQuery(
@@ -25,69 +26,76 @@ export const LearningCurveInputGrid = ({ setLearningCurveItems, learningCurveIte
         currentOrder,
         orders,
         currentLine,
+        currentSegmentKey,
     } = useContext(CapacityPlannerContext)
 
     const capacity = (line || currentLine)?.capacity || 0;
 
-    // PCS = Max Capacity x Learning Curve (%) / 100, calculated per row.
-    // With styles shown, the row's own Max Capacity (from Style Master) is used. Without them
-    // (read-only views of older schedules) rows that have no Max Capacity fall back to the line capacity.
-    const getRowCapacity = (item) => {
-        const rowCapacity = parseFloat(item?.maxCapacity);
-        if (rowCapacity > 0) return rowCapacity;
-        return showStyle ? 0 : capacity;
-    };
-
-    const getRowPcs = (item) => {
-        const val = parseFloat(item?.percentage);
-        if (isNaN(val) || val <= 0) return 0;
-        return Math.round((val * getRowCapacity(item)) / 100);
-    };
+    // PCS = Max Capacity x Learning Curve (%) / 100, calculated per row and never more than what is still
+    // unallocated for the order. With styles shown, the row's own Max Capacity (from Style Master) is used.
+    // Without them (read-only views of older schedules) rows that have no Max Capacity use the line capacity.
+    const fallbackCapacity = showStyle ? 0 : capacity;
 
     const syncLineItemsPcs = (totalPcs) => {
         if (setLineItems && currentLine?.id) {
-            setLineItems(prev =>
-                (prev || []).map(item =>
-                    parseInt(item.id) === parseInt(currentLine.id)
+            setLineItems(prev => {
+                const rows = prev || [];
+                // the strip being edited is flagged `isCurrent`; other strips of the order are never touched
+                const flagged = rows.some(item => item.isCurrent);
+                return rows.map(item =>
+                    (flagged ? item.isCurrent : parseInt(item.id) === parseInt(currentLine.id))
                         ? { ...item, pcs: totalPcs }
                         : item
-                )
-            );
+                );
+            });
         }
+    };
+
+    const flaggedRows = (lineItems || []).some(item => item.isCurrent);
+    const otherLinesPcs = (lineItems || [])
+        .filter(i => flaggedRows ? !i.isCurrent : parseInt(i.id) !== parseInt(currentLine?.id))
+        .reduce((sum, item) => sum + (parseFloat(item.pcs) || 0), 0);
+    const orderQuantity = parseFloat(currentOrder?.quantity) || 0;
+    // Qty this strip may still take: Original Qty - what the order's other strips already hold
+    const maxAllowedPcs = available !== undefined
+        ? Math.max(0, parseFloat(available) || 0)
+        : Math.max(0, orderQuantity - otherLinesPcs);
+
+    const totalFor = (items) => getLearningCurveRowPcs(items, maxAllowedPcs, fallbackCapacity).reduce((a, c) => a + c, 0);
+    const uncappedTotalFor = (items) => getLearningCurveRowPcs(items, Infinity, fallbackCapacity).reduce((a, c) => a + c, 0);
+
+    const applyItems = (previousItems, nextItems) => {
+        const finalItems = nextItems;
+        if (uncappedTotalFor(finalItems) > maxAllowedPcs && uncappedTotalFor(previousItems) <= maxAllowedPcs) {
+            toast.info(maxAllowedPcs > 0
+                ? `Pcs limited to the remaining quantity (${maxAllowedPcs}).`
+                : "No quantity is left to allocate for this order.");
+        }
+        setLearningCurveItems(finalItems);
+        syncLineItemsPcs(totalFor(finalItems));
     };
 
     useEffect(() => {
         const currentOrderIndex = orders.findIndex(o => parseInt(o.id) === parseInt(currentOrder?.id));
-        let currentOrderLineIndex = -1;
         let initialLearning = [{ percentage: 0 }];
-        if (currentOrderIndex != -1) {
-            currentOrderLineIndex = orders[currentOrderIndex]['lines'].findIndex(l => parseInt(l.id) == parseInt(currentLine.id));
-            if (currentOrderLineIndex != -1) {
-                const learning = orders[currentOrderIndex]["lines"][currentOrderLineIndex]["learningCurveItems"];
-                if (learning && learning.length > 0) {
-                    initialLearning = learning;
-                }
+        if (currentOrderIndex != -1 && currentSegmentKey) {
+            // editing a saved / planned strip: load that strip's own days (a new allocation starts empty)
+            const learning = findSegment(orders[currentOrderIndex], currentLine?.id, currentSegmentKey)?.learningCurveItems;
+            if (learning && learning.length > 0) {
+                initialLearning = learning;
             }
         }
         setLearningCurveItems(initialLearning);
 
-        const initialTotalPcs = initialLearning.reduce((acc, item) => acc + getRowPcs(item), 0);
+        const initialTotalPcs = totalFor(initialLearning);
         if (initialTotalPcs > 0) {
             syncLineItemsPcs(initialTotalPcs);
         }
     }, []);
 
-    const otherLinesPcs = (lineItems || [])
-        .filter(i => parseInt(i.id) !== parseInt(currentLine?.id))
-        .reduce((sum, item) => sum + (parseFloat(item.pcs) || 0), 0);
-    const orderQuantity = parseFloat(currentOrder?.quantity) || 0;
-    const maxAllowedPcs = Math.max(0, orderQuantity - otherLinesPcs);
-
     function deleteGrid(index) {
-        const remainingItems = (learningCurveItems || []).filter((_, i) => i !== index);
-        const newTotalPcs = remainingItems.reduce((acc, item) => acc + getRowPcs(item), 0);
-        setLearningCurveItems(remainingItems);
-        syncLineItemsPcs(newTotalPcs);
+        const items = learningCurveItems || [];
+        applyItems(items, items.filter((_, i) => i !== index));
     }
 
     function addNewGrid() {
@@ -107,18 +115,12 @@ export const LearningCurveInputGrid = ({ setLearningCurveItems, learningCurveIte
                 style = undefined;
             }
         }
-        const projectedItems = (learningCurveItems || []).map((item, i) =>
+        const items = learningCurveItems || [];
+        applyItems(items, items.map((item, i) =>
             i === index
                 ? { ...item, styleId: style ? style.id : "", maxCapacity: style ? style.maxCapacity : "" }
                 : item
-        );
-        const projectedTotalPcs = projectedItems.reduce((acc, item) => acc + getRowPcs(item), 0);
-        if (projectedTotalPcs > maxAllowedPcs) {
-            toast.warning(`Total pieces (${projectedTotalPcs}) cannot exceed order quantity (${orderQuantity})! Available: ${maxAllowedPcs}`);
-            return;
-        }
-        setLearningCurveItems(projectedItems);
-        syncLineItemsPcs(projectedTotalPcs);
+        ));
     }
 
     function handleChange(value, index, field) {
@@ -136,22 +138,8 @@ export const LearningCurveInputGrid = ({ setLearningCurveItems, learningCurveIte
                 return;
             }
 
-            const projectedItems = (learningCurveItems || []).map((item, i) => {
-                if (i === index) {
-                    return { ...item, percentage: value };
-                }
-                return item;
-            });
-
-            const projectedTotalPcs = projectedItems.reduce((acc, item) => acc + getRowPcs(item), 0);
-
-            if (projectedTotalPcs > maxAllowedPcs) {
-                toast.warning(`Total pieces (${projectedTotalPcs}) cannot exceed order quantity (${orderQuantity})! Available: ${maxAllowedPcs}`);
-                return;
-            }
-
-            setLearningCurveItems(projectedItems);
-            syncLineItemsPcs(projectedTotalPcs);
+            const items = learningCurveItems || [];
+            applyItems(items, items.map((item, i) => (i === index ? { ...item, percentage: value } : item)));
         } else {
             setLearningCurveItems(prev => {
                 const newItems = structuredClone(prev);
@@ -161,10 +149,13 @@ export const LearningCurveInputGrid = ({ setLearningCurveItems, learningCurveIte
         }
     }
 
-    const totalCurvePcs = (learningCurveItems || []).reduce((acc, item) => acc + getRowPcs(item), 0);
+    // Read-only views show the strip as it was saved
+    const displayLimit = readOnly ? (parseFloat(line?.pcs) > 0 ? parseFloat(line.pcs) : Infinity) : maxAllowedPcs;
+    const rowPcsList = getLearningCurveRowPcs(learningCurveItems, displayLimit, fallbackCapacity);
+    const totalCurvePcs = rowPcsList.reduce((a, c) => a + c, 0);
 
     return (
-        <div className="w-full min-w-0 max-h-52 overflow-auto rounded-lg border border-slate-300 shadow-xs bg-white">
+        <div className={`w-full min-w-0 ${showStyle ? 'max-h-full' : 'max-h-52'} overflow-auto rounded-lg border border-slate-300 shadow-xs bg-white`}>
             <table className="w-full text-xs border-separate border-spacing-0 table-auto bg-white">
                 <thead className='sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_0_rgba(203,213,225,1)]'>
                     <tr>
@@ -239,7 +230,7 @@ export const LearningCurveInputGrid = ({ setLearningCurveItems, learningCurveIte
                                 />
                             </td>
                             <td className="table-data text-right pr-2 tabular-nums font-semibold text-slate-800 border-b border-slate-100">
-                                {getRowPcs(item)}
+                                {rowPcsList[index] || 0}
                             </td>
 
                             {!readOnly &&
@@ -264,7 +255,7 @@ export const LearningCurveInputGrid = ({ setLearningCurveItems, learningCurveIte
                         <td className="table-data text-center py-2 bg-slate-50 border-t border-slate-300" colSpan={showStyle ? 4 : 2}>
                             Total Planned Pcs
                         </td>
-                        <td className={`table-data text-right pr-2 py-2 tabular-nums font-bold bg-slate-50 border-t border-slate-300 ${totalCurvePcs > orderQuantity ? 'text-red-600' : 'text-emerald-700'}`}>
+                        <td className={`table-data text-right pr-2 py-2 tabular-nums font-bold bg-slate-50 border-t border-slate-300 ${totalCurvePcs > maxAllowedPcs ? 'text-red-600' : 'text-emerald-700'}`}>
                             {totalCurvePcs}
                         </td>
                         {!readOnly && <td className="table-data bg-slate-50 border-t border-slate-300"></td>}

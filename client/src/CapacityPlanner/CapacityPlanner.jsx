@@ -71,6 +71,8 @@ const CapacityPlanner = () => {
     const [currentLine, setCurrentLine] = useState("");
     const [currentDate, setCurrentDate] = useState("");
     const [currentDraggedLine, setCurrentDraggedLine] = useState("");
+    // Key of the schedule strip (segment) being edited; empty = a new allocation
+    const [currentSegmentKey, setCurrentSegmentKey] = useState("");
 
     const [orders, setOrders] = useState([]);
     const [month, setMonth] = useState(new Date());
@@ -234,6 +236,7 @@ const CapacityPlanner = () => {
                 loading, setLoading,
                 previousOrders, setPreviousOrders,
                 currentDraggedLine, setCurrentDraggedLine,
+                currentSegmentKey, setCurrentSegmentKey,
                 productionMode, setProductionMode,
                 learningCurvePopup, setLearningCurvePopup,
                 isOrderProductionDetails, setIsOrderProductionDetails,
@@ -260,7 +263,7 @@ const CapacityPlanner = () => {
             <Modal isOpen={openIncludeHolidayModal} closeIcon onClose={() => setOpenIncludeHolidayModal(false)}>
                 <IncludeNationalHolidays />
             </Modal>
-            <Modal isOpen={lineEntryConformation} closeIcon onClose={() => { setLineEntryConformation(false); setSplit(false); }} widthClass={"max-h-[92vh] overflow-y-auto"} >
+            <Modal isOpen={lineEntryConformation} closeIcon onClose={() => { setLineEntryConformation(false); setSplit(false); }} widthClass={split ? "max-h-[92vh] overflow-y-auto" : "w-[91vw] h-[81vh] max-w-[92vw] max-h-[92vh] overflow-y-auto"} >
                 <LineDataConformationForm />
             </Modal>
             <Modal isOpen={viewPlanDetails} closeIcon onClose={() => { setViewPlanDetails(false); setSplit(false); }}>

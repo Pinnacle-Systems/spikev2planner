@@ -4,10 +4,11 @@ import { findHolidaysBetweenDates, findSundaysBetweenDates } from '../../../util
 import moment from 'moment';
 import { getTotalPcsProductionShouldBeCompletedByYesterday } from '../../../utils/helper';
 import { LearningCurveInputGrid } from '../LineDataCoformationForm/LearningCurveInputGrid';
+import { findSegment } from '../../helper';
 
 const OrderLineDetails = () => {
-    const { currentOrder: order, currentLine, holidays, } = useContext(CapacityPlannerContext)
-    const lineObj = order.lines.find(lineItem => parseInt(lineItem.id) === parseInt(currentLine?.id))
+    const { currentOrder: order, currentLine, holidays, currentSegmentKey } = useContext(CapacityPlannerContext)
+    const lineObj = findSegment(order, currentLine?.id, currentSegmentKey)
     const totalLineWiseProductionQty = (order.lineWiseProductionData || []).filter(i => i.line === currentLine?.name).reduce((a, c) => a + parseFloat(c?.qty || 0), 0)
     const totalPcsProductionShouldBeCompletedByYesterday = getTotalPcsProductionShouldBeCompletedByYesterday(currentLine, lineObj, holidays)
 

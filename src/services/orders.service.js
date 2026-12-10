@@ -57,6 +57,7 @@ async function get(req) {
                 }
             },
             lines: {
+                orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
                 include: {
                     learningCurveItems: true,
                     Line: {
@@ -101,6 +102,9 @@ async function get(req) {
         `;
         let newItem = { ...i };
         newItem['lines'] = newItem['lines'].map(i => ({ ...i, ordersLineId: i.id }))
+        // Allocation figures come from the saved OrderLines records: Remaining = Original Qty - Allocated Qty
+        newItem['allocatedQty'] = newItem['lines'].reduce((a, c) => a + (parseInt(c.pcs) || 0), 0);
+        newItem['remainingQty'] = Math.max(0, (newItem.quantity || 0) - newItem['allocatedQty']);
         let orderDetails = sizeColorMap.get(i.orderNo);
         newItem['lineWiseProductionData'] = orderDetails;
         newItem['productionDetailsDateWise'] = productionDetailsDateWise;
@@ -310,6 +314,27 @@ async function updateMany(req) {
                     })
                 }
             } else {
+                const newLines = order.lines || [];
+
+                // Never allocate more than the order quantity (an order already over its quantity, e.g. after an ERP
+                // amendment, may only stay as it is or come down)
+                const newAllocatedQty = newLines.reduce((a, c) => a + (parseInt(c.pcs) || 0), 0);
+                const savedAllocation = await tx.orderLines.aggregate({ where: { ordersId: parseInt(order.id) }, _sum: { pcs: true } });
+                const savedAllocatedQty = savedAllocation?._sum?.pcs || 0;
+                if (newAllocatedQty > (data.quantity || 0) && newAllocatedQty > savedAllocatedQty) {
+                    throw new Error(`Order ${data.orderNo}: allocated qty (${newAllocatedQty}) cannot exceed the order qty (${data.quantity || 0})`);
+                }
+
+                // One order cannot be planned twice on the same line for the same dates (duplicate allocation)
+                const strips = newLines
+                    .map(line => ({ lineId: parseInt(line.id), start: parseDateToDbDate(line.startDate)?.getTime(), end: parseDateToDbDate(line.endDate)?.getTime() }))
+                    .sort((a, b) => a.lineId - b.lineId || a.start - b.start);
+                for (let i = 1; i < strips.length; i++) {
+                    if (strips[i].lineId === strips[i - 1].lineId && strips[i].start <= strips[i - 1].end) {
+                        throw new Error(`Order ${data.orderNo}: overlapping allocations on the same line`);
+                    }
+                }
+
                 await tx.orders.update({
                     where: {
                         id: parseInt(order.id),

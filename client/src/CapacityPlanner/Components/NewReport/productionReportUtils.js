@@ -11,12 +11,14 @@ export const PLANNED_COLUMNS = [
   { key: "line", label: "Line", w: "140px", align: "center" },
   { key: "orderNo", label: "Order No", w: "150px", align: "left" },
   { key: "style", label: "Style No", w: "150px", align: "left" },
+  { key: "orderDate", label: "Order Date", w: "130px", align: "center" },
   { key: "deliveryDate", label: "Delivery Date", w: "130px", align: "center" },
   { key: "pcs", label: "Pcs", w: "120px", align: "right" },
 ];
 
 export const UNPLANNED_COLUMNS = [
   { key: "orderNo", label: "Order No", w: "150px", align: "left" },
+  { key: "orderDate", label: "Order Date", w: "130px", align: "center" },
   { key: "buyer", label: "Buyer", w: "160px", align: "left" },
   { key: "dDate", label: "Delivery Date", w: "130px", align: "center" },
   { key: "style", label: "Style", w: "150px", align: "left" },
@@ -33,6 +35,12 @@ export function fmtPcs(val) {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   });
+}
+
+// DD-MM-YYYY text sorts by day first; compare dates as YYYYMMDD so they order chronologically
+export function sortableValue(v) {
+  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(String(v ?? ""));
+  return m ? `${m[3]}${m[2]}${m[1]}` : String(v ?? "");
 }
 
 export function fmtDate(d) {
@@ -61,7 +69,7 @@ export function buildGroups(data, keys, dirs, sumKey = "pcs", depth = 0) {
       if (!isNaN(numA) && !isNaN(numB) && a[0] !== "" && b[0] !== "") {
         return (numA - numB) * dir;
       }
-      return a[0].localeCompare(b[0]) * dir;
+      return sortableValue(a[0]).localeCompare(sortableValue(b[0])) * dir;
     })
     .map(([val, rows]) => {
       const totalQty = rows.reduce((sum, r) => sum + (parseFloat(r[sumKey]) || 0), 0);

@@ -115,7 +115,7 @@ import { CapacityPlannerContext } from '../../CapacityPlanner';
 import axios from 'axios';
 import { ORDERS_API } from '../../../Constants/Api';
 import { toast } from 'react-toastify';
-import { getDateFromDateTimeFormatToDisplay } from '../../helper';
+import { getDateFromDateTimeFormatToDisplay, segmentKeyOf } from '../../helper';
 
 const BASE_URL = process.env.REACT_APP_SERVER_URL;
 
@@ -145,9 +145,8 @@ const TILE_STYLES = {
 
 const OrderLineDetailOptions = () => {
     const { setIsOrderProductionDetails, setLineEntryConformation, setOpenOrderDetail, setIsOrderLineDetailOptions, setOrders, currentOrder, currentLine, setViewPlanDetails,
-        setReduceEndDate, prevOrders, loading, setLoading
+        setReduceEndDate, prevOrders, loading, setLoading, currentSegmentKey
     } = useContext(CapacityPlannerContext)
-    console.log(currentOrder, "currentOrdercurrentOrder")
 
     const isAmended = currentOrder.status === "AMANDMENT" || (currentOrder.erpQty && parseFloat(currentOrder.erpQty) !== parseFloat(currentOrder.quantity || 0));
     const prevQuantity = currentOrder.prevQuantity ? parseFloat(currentOrder.prevQuantity) : null;
@@ -161,7 +160,9 @@ const OrderLineDetailOptions = () => {
             let orders = structuredClone(prev);
             const currentOrderIndex = orders.findIndex(o => parseInt(o.id) === parseInt(currentOrder.id));
             const newOrders = [...orders]
-            newOrders[currentOrderIndex]["lines"] = newOrders[currentOrderIndex]["lines"].filter(line => parseInt(line.id) !== parseInt(currentLine.id));
+            // only the selected strip goes; other allocations of this order (even on the same line) stay
+            newOrders[currentOrderIndex]["lines"] = newOrders[currentOrderIndex]["lines"].filter(line =>
+                currentSegmentKey ? segmentKeyOf(line) !== currentSegmentKey : parseInt(line.id) !== parseInt(currentLine.id));
             return newOrders
         });
         setIsOrderLineDetailOptions(false);

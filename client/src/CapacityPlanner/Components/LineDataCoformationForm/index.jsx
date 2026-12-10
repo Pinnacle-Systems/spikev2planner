@@ -222,7 +222,7 @@ import React, { useContext, useEffect, useState } from 'react'
 import { CapacityPlannerContext } from '../../CapacityPlanner';
 import moment from 'moment';
 
-import { orderAssignment, findDays, findEndDate, getDateFromDateTimeFormat, isDateInPreviousWeek, getDaysUntilDelivery } from '../../helper';
+import { orderAssignment, findDays, findEndDate, getDateFromDateTimeFormat, isDateInPreviousWeek, getDaysUntilDelivery, segmentKeyOf, newSegmentKey, segmentsOverlap, getLearningCurveRowPcs } from '../../helper';
 
 import { GridForm } from './GridForm';
 import { LearningCurveInputGrid } from './LearningCurveInputGrid';
@@ -243,7 +243,8 @@ const LineDataConformationForm = () => {
     currentOrder, currentDate, currentLine,
     orders, setOrders,
     holidays, setIsModified,
-    selectedUnit, units
+    selectedUnit, units,
+    currentSegmentKey
   } = useContext(CapacityPlannerContext);
 
   // Unit currently chosen in the Capacity Planner header (name comes from the Unit master list)
@@ -251,22 +252,39 @@ const LineDataConformationForm = () => {
 
   const [lineItems, setLineItems] = useState([]);
   const [allPcs, setAllpcs] = useState(false)
+
   useEffect(() => {
     const currentOrderIndex = orders.findIndex(o => parseInt(o.id) === parseInt(currentOrder?.id));
+    // Every strip of the order is listed: earlier allocations are read-only, the selected / new one is editable
     const orderLines = structuredClone(orders[currentOrderIndex]?.['lines'] || []);
-    const currentOrderLineIndex = orderLines.findIndex(i => i.id == currentLine.id);
     const formattedCurrentDate = getDateFromDateTimeFormat(currentDate);
-    if (currentOrderLineIndex == -1) {
-      orderLines.push({ id: currentLine.id, Line: currentLine, pcs: 0, startDate: formattedCurrentDate })
+    let currentIndex = currentSegmentKey ? orderLines.findIndex(i => segmentKeyOf(i) === currentSegmentKey) : -1;
+    if (currentIndex == -1) {
+      orderLines.push({ id: currentLine.id, Line: currentLine, pcs: 0, startDate: formattedCurrentDate, tempKey: newSegmentKey() })
+      currentIndex = orderLines.length - 1;
     } else {
-      orderLines[currentOrderLineIndex]['startDate'] = formattedCurrentDate;
+      orderLines[currentIndex]['startDate'] = formattedCurrentDate;
     }
+    orderLines.forEach((item, index) => { item.isCurrent = index === currentIndex; });
     setLineItems(orderLines)
-  }, [orders, currentOrder, currentLine, currentDate])
+  }, [orders, currentOrder, currentLine, currentDate, currentSegmentKey])
 
   const [learningCurveItems, setLearningCurveItems] = useState([]);
 
-  const currentLineDetails = lineItems?.find(i => i.id == currentLine.id);
+  const currentLineDetails = lineItems?.find(i => i.isCurrent);
+
+  // ---- quantities (all from the saved + edited plan held in `orders`, never from typed values) ----
+  const liveOrder = orders.find(o => parseInt(o.id) === parseInt(currentOrder?.id)) || currentOrder;
+  const originalQty = parseFloat(liveOrder?.quantity) || 0;
+  // Remaining Qty = Original Order Qty - Total Previously Allocated Qty (every other strip of the order)
+  const previouslyAllocatedQty = lineItems.filter(i => !i.isCurrent).reduce((a, c) => a + (parseFloat(c.pcs) || 0), 0);
+  const remainingQty = Math.max(0, originalQty - previouslyAllocatedQty);
+
+  // Days that really carry pcs: the last day only takes what is left (e.g. 1500 + 1500 + 96)
+  const learningCurveRowPcs = getLearningCurveRowPcs(learningCurveItems, remainingQty, 0);
+  const effectiveLearningCurveItems = learningCurveItems
+    .filter((item, index) => parseFloat(item.percentage) > 0 && learningCurveRowPcs[index] > 0)
+    .map(item => ({ percentage: item.percentage, styleId: item.styleId, maxCapacity: item.maxCapacity }));
   const startOfCurrentWeek = moment().startOf('isoWeek').format('YYYY-MM-DD');
   const daysFromToday = getDaysUntilDelivery(currentOrder?.dDate);
   const daysFromPlan = getDaysUntilDelivery(currentOrder?.dDate, currentLineDetails?.startDate);
@@ -277,7 +295,7 @@ const LineDataConformationForm = () => {
   const handleNoSplit = (e) => {
     e.preventDefault();
 
-    let currentLineDetails = lineItems?.find(i => i.id == currentLine.id);
+    let currentLineDetails = lineItems?.find(i => i.isCurrent);
     if (!currentLineDetails) return;
 
     // 1. Restrict assignment to current week or above
@@ -304,39 +322,45 @@ const LineDataConformationForm = () => {
       }
     }
 
-    if (learningCurveItems.filter(i => i.percentage).length == 0) return toast.info("Invalid Learning Curve...!!!")
-    setLineEntryConformation(false);
+    if (effectiveLearningCurveItems.length == 0) return toast.info("Invalid Learning Curve...!!!")
+
+    // Never allocate more than what is left of the order (allocations of the other strips are already counted)
     let pcs = currentLineDetails?.pcs || 0;
-    const days = findDays(pcs, { ...currentLine, learningCurveItems });
-    const currentOrderIndex = orders.findIndex(o => parseInt(o.id) === parseInt(currentOrder?.id));
-    let endDate = findEndDate(currentLineDetails?.startDate, days, holidays);
-    let currentOrderLineIndex = -1;
-    let newOrders = structuredClone(orders);
-    if (currentOrderIndex != -1) {
-      currentOrderLineIndex = orders[currentOrderIndex]['lines'].findIndex(l => parseInt(l.id) == parseInt(currentLine.id));
-      if (currentOrderLineIndex != -1) {
-        newOrders[currentOrderIndex]["lines"][currentOrderLineIndex]["learningCurveItems"] = learningCurveItems.filter(i => i.percentage);
-      } else {
-        newOrders[currentOrderIndex]["lines"].push({ id: currentLine.id, learningCurveItems })
-      }
+    if (pcs > remainingQty) {
+      toast.warning(`Only ${remainingQty} pcs are left to allocate for this order.`);
+      return;
     }
-    orderAssignment(newOrders, setOrders, currentOrder, currentLine, pcs, days, currentLineDetails?.startDate, endDate, holidays)
+
+    const days = findDays(pcs, { ...currentLine, learningCurveItems: effectiveLearningCurveItems });
+    let endDate = findEndDate(currentLineDetails?.startDate, days, holidays);
+
+    // The same order cannot be planned twice on the same line on the same dates
+    const clashingStrip = lineItems.find(i => !i.isCurrent && parseInt(i.id) === parseInt(currentLine.id)
+      && segmentsOverlap({ startDate: currentLineDetails?.startDate, endDate }, i));
+    if (clashingStrip) {
+      toast.warning(`This order is already planned on ${currentLine?.name} from ${moment.utc(getDateFromDateTimeFormat(clashingStrip.startDate)).format("DD-MM-YYYY")} to ${moment.utc(getDateFromDateTimeFormat(clashingStrip.endDate)).format("DD-MM-YYYY")}. Choose a different start date or edit that allocation.`);
+      return;
+    }
+
+    setLineEntryConformation(false);
+    // `learningCurveItems` is written onto this one strip; other strips (even on this line) are untouched
+    orderAssignment(orders, setOrders, currentOrder, currentLine, pcs, days, currentLineDetails?.startDate, endDate, holidays, segmentKeyOf(currentLineDetails), effectiveLearningCurveItems)
     setIsModified(true);
   }
 
   function getEstimatedEndDate() {
-    if (learningCurveItems.filter(i => i.percentage).length == 0) return ""
-    let currentLineDetails = lineItems?.find(i => i.id == currentLine.id);
+    if (effectiveLearningCurveItems.length == 0) return ""
+    let currentLineDetails = lineItems?.find(i => i.isCurrent);
     if (!currentLineDetails) return ""
     let pcs = currentLineDetails?.pcs || 0;
-    const days = findDays(pcs, { ...currentLine, learningCurveItems });
+    const days = findDays(pcs, { ...currentLine, learningCurveItems: effectiveLearningCurveItems });
     let endDate = findEndDate(currentLineDetails?.startDate, days, holidays);
     return getDateFromDateTimeFormat(endDate)
   }
 
   const totalAllocatedQty = lineItems.reduce((a, c) => a + parseFloat(c.pcs || 0), 0)
 
-  const balanceQty = (currentOrder.quantity || 0) - totalAllocatedQty;
+  const balanceQty = originalQty - totalAllocatedQty;
 
   function handleChange(index, field, value) {
     setLineItems(prev => {
@@ -344,7 +368,7 @@ const LineDataConformationForm = () => {
       newItems[index][field] = value;
       const totalAllocatedQty = newItems.reduce((a, c) => a + parseFloat(c.pcs || 0), 0)
 
-      const balanceQty = (currentOrder.quantity || 0) - totalAllocatedQty;
+      const balanceQty = originalQty - totalAllocatedQty;
       if (balanceQty < 0) {
         return prev;
       }
@@ -357,7 +381,7 @@ const LineDataConformationForm = () => {
     if (checked) {
       setLineItems((prev) =>
         prev.map((item) =>
-          currentLine.id === item.id
+          item.isCurrent
             ? { ...item, pcs: totalAllocatedQty === 0 ? currentOrder.quantity : balanceQty + totalAllocatedQty }
             : item
         )
@@ -365,7 +389,7 @@ const LineDataConformationForm = () => {
     } else {
       setLineItems((prev) =>
         prev.map((item) =>
-          currentLine.id === item.id
+          item.isCurrent
             ? { ...item, pcs: totalAllocatedQty }
             : item
         )
@@ -390,9 +414,12 @@ const LineDataConformationForm = () => {
           <GridForm />
         </div>
         :
-        <form className={`w-[950px] max-w-[92vw] flex flex-col gap-4 p-1`} onSubmit={handleNoSplit} >
+        <form className={`w-full h-full flex flex-col gap-4 p-1`} onSubmit={handleNoSplit} >
           <div className='flex items-baseline justify-between'>
-            <h2 className='text-base font-semibold text-slate-800'>Line schedule details - {currentLine?.name}{selectedUnitName ? ` (${selectedUnitName})` : ''}</h2>
+            <h2 className='text-base font-semibold' style={{ color: '#000000' }}>
+              Line schedule details - {currentLine?.name}
+              {selectedUnitName && <span style={{ color: '#2563eb' }}>{` (${selectedUnitName})`}</span>}
+            </h2>
             {formattedDeliveryDate && (
               <span className='text-xs font-medium text-slate-500'>
                 Del. Date: <strong className='text-slate-700'>{formattedDeliveryDate}</strong>
@@ -410,8 +437,8 @@ const LineDataConformationForm = () => {
           )}
 
           {/* 50 / 50 split: schedule summary on the left, day-wise learning curve on the right */}
-          <div className='grid grid-cols-1 lg:grid-cols-2 gap-4 items-start'>
-          <div className='min-w-0 max-h-52 overflow-auto rounded-lg border border-slate-200 shadow-sm bg-white'>
+          <div className='flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 grid-rows-[minmax(0,1fr)] gap-4 items-start'>
+          <div className='min-w-0 max-h-full overflow-auto rounded-lg border border-slate-200 shadow-sm bg-white'>
             <table className='w-full table-fixed border-collapse bg-white'>
               <colgroup>
                 <col className='w-10' />
@@ -435,14 +462,14 @@ const LineDataConformationForm = () => {
                   <th className={`${headCell} font-medium bg-slate-50`}>Order total pcs</th>
                   <th className={`${headCell} bg-slate-50`}></th>
                   <th className={`${headCell} bg-slate-50`}></th>
-                  <th className={`${headCell} text-right tabular-nums text-slate-800 bg-slate-50`}>{currentOrder.quantity || 0}</th>
+                  <th className={`${headCell} text-right tabular-nums text-slate-800 bg-slate-50`}>{originalQty}</th>
                 </tr>
               </thead>
               <tbody>
                 {lineItems.map((line, index) =>
-                  <tr key={line.id} className={`${(currentLine.id == line.id) ? 'bg-emerald-50' : 'hover:bg-slate-50'}`}>
+                  <tr key={segmentKeyOf(line) || index} className={`${line.isCurrent ? 'bg-emerald-50' : 'hover:bg-slate-50'}`}>
                     <td className={`${cell} text-center text-slate-500`}> {index + 1}</td>
-                    <td className={`${cell} truncate ${currentLine.id == line.id ? 'font-semibold text-slate-800' : 'text-slate-700'}`}> {line?.Line?.name}</td>
+                    <td className={`${cell} truncate ${line.isCurrent ? 'font-semibold text-slate-800' : 'text-slate-700'}`}> {line?.Line?.name}</td>
                     <td className={`${cell} p-0.5`} >
                       <input
                         required
@@ -450,7 +477,7 @@ const LineDataConformationForm = () => {
                         min={startOfCurrentWeek}
                         className={inputBase}
                         value={getDateFromDateTimeFormat(line?.startDate)}
-                        disabled={currentLine.id != line.id}
+                        disabled={!line.isCurrent}
                         onChange={(e) => {
                           if (isDateInPreviousWeek(e.target.value)) {
                             toast.warning("Cannot assign order to a previous week. Please select current week or later.");
@@ -463,7 +490,7 @@ const LineDataConformationForm = () => {
 
                     <td className={`${cell} p-0.5`} >
                       <input type="date" className={inputBase}
-                        value={currentLine.id == line.id ? estimatedEndDate : getDateFromDateTimeFormat(line.endDate)}
+                        value={line.isCurrent ? estimatedEndDate : getDateFromDateTimeFormat(line.endDate)}
                         disabled />
                     </td>
                     <td className={`${cell} p-0.5`} >

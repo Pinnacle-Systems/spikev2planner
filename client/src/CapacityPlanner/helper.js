@@ -41,60 +41,117 @@ export function getBalancePcs(orderQuantity, totalSplitedPcs) {
     return orderQuantity - totalSplitedPcs
 }
 
-export const orderAssignment = (orders, setOrders, order, line, pcs, days, startDate, endDate, holidays) => {
-    // if (!styleTypeMatchingWarningMessage(line, order)) return
-    let orderIndex = findItemIndex(orders, order.id);
-    const newOrders = structuredClone(orders);
-    let learningCurveItems = (newOrders[orderIndex]?.["lines"] || []).find(i => i.id == line.id)?.learningCurveItems || [];
-    let currentOrderLine = findItem(newOrders[orderIndex]["lines"], line.id);
-    let linesLocal = filterItem(newOrders[orderIndex]["lines"], line.id);
-    if (pcs > 0) {
-        linesLocal.push(
-            {
-                ordersLineId: currentOrderLine?.ordersLineId,
-                Line: line,
-                id: line.id,
-                lineId: line.id,
-                pcs: pcs,
-                startDate: getDateFromDateTimeFormat(startDate),
-                endDate: getDateFromDateTimeFormat(endDate),
-                days: days,
-                learningCurveItems,
-                capacity: line.capacity,
-                efficiency: line.efficiency
-            })
-    }
-    newOrders[orderIndex]["line"] = [];
-    newOrders[orderIndex]["lines"] = linesLocal;
-    let ordersInCurrentLine = getOrdersInCurrentLine(order.id, line.id, newOrders);
-    const currentOrderInOrders = findItem(newOrders, order.id);
-    const matchingOrdersList = ordersInCurrentLine.map((loopOrder) => {
-        const matchingDays = matchingDatesbetweenOrders(currentOrderInOrders, loopOrder, line);
-        if (matchingDays !== 0) {
-            let currentOrderCurrentLine = findItem(loopOrder.lines, line.id);
-            let startDate = new Date(endDate)
-            startDate.setDate(startDate.getDate() + 1);
-            let loopOrderDays = findDays(currentOrderCurrentLine.pcs || 0, currentOrderCurrentLine);
-            let loopOrderendDate = findEndDate(startDate, loopOrderDays, holidays);
-            orderAssignment(newOrders, setOrders, loopOrder, line, currentOrderCurrentLine.pcs, loopOrderDays, startDate, loopOrderendDate, holidays)
-        }
-        return matchingDays
-    })
-    if (!matchingOrdersList.some(item => item > 0)) {
-        setOrders(newOrders);
-    }
-}
+// ---- Allocation segments ----------------------------------------------------------------
+// An order can have several schedule strips ("segments") on the same line, one per date range.
+// Saved segments are identified by their OrderLines id, new ones by a temporary key.
+export const newSegmentKey = () => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
-function getOrdersInCurrentLine(orderId, lineId, orders) {
-    let ordersIncurrentLine = []
-    orders.filter(order => parseInt(order.id) !== parseInt(orderId)).forEach(order => {
-        order.lines.filter(line => parseInt(line.id) === parseInt(lineId)).forEach(line => ordersIncurrentLine.push(order))
+export const segmentKeyOf = (segment) => {
+    if (!segment) return null;
+    if (segment.ordersLineId !== undefined && segment.ordersLineId !== null) return `s${segment.ordersLineId}`;
+    return segment.tempKey || null;
+};
+
+export const findSegment = (order, lineId, segmentKey) => {
+    const segments = order?.lines || [];
+    if (segmentKey) {
+        const byKey = segments.find(segment => segmentKeyOf(segment) === segmentKey);
+        if (byKey) return byKey;
+    }
+    return segments.find(segment => parseInt(segment.id) === parseInt(lineId));
+};
+
+// Pcs already allocated to an order across all its segments (optionally leaving one segment out)
+export const getAllocatedQty = (order, exceptSegmentKey = null) =>
+    (order?.lines || []).reduce((sum, segment) =>
+        (exceptSegmentKey && segmentKeyOf(segment) === exceptSegmentKey) ? sum : sum + (parseFloat(segment.pcs) || 0), 0);
+
+// Remaining Qty = Original Order Qty - Total Previously Allocated Qty
+export const getRemainingQty = (order, exceptSegmentKey = null) =>
+    Math.max(0, (parseFloat(order?.quantity) || 0) - getAllocatedQty(order, exceptSegmentKey));
+
+export const segmentCoversDate = (segment, date) => {
+    const start = getDateFromDateTimeFormat(segment?.startDate);
+    const end = getDateFromDateTimeFormat(segment?.endDate);
+    const day = getDateFromDateTimeFormat(date);
+    return Boolean(start && end && day && day >= start && day <= end);
+};
+
+export const segmentsOverlap = (a, b) => {
+    const aStart = getDateFromDateTimeFormat(a?.startDate);
+    const aEnd = getDateFromDateTimeFormat(a?.endDate);
+    const bStart = getDateFromDateTimeFormat(b?.startDate);
+    const bEnd = getDateFromDateTimeFormat(b?.endDate);
+    if (!(aStart && aEnd && bStart && bEnd)) return false;
+    return aStart <= bEnd && bStart <= aEnd;
+};
+
+// Pcs of every learning-curve day = Max Capacity x Learning Curve (%) / 100,
+// never more than what is still unallocated (so the last day only takes the remaining pcs)
+export const getLearningCurveRowPcs = (items, available = Infinity, fallbackCapacity = 0) => {
+    let left = Math.max(0, parseFloat(available));
+    if (isNaN(left)) left = 0;
+    return (items || []).map(item => {
+        const percentage = parseFloat(item?.percentage);
+        const rowCapacity = parseFloat(item?.maxCapacity) > 0 ? parseFloat(item.maxCapacity) : fallbackCapacity;
+        const rawPcs = (isNaN(percentage) || percentage <= 0) ? 0 : Math.round((percentage * rowCapacity) / 100);
+        const pcs = Math.min(rawPcs, left);
+        left -= pcs;
+        return pcs;
     });
-    return ordersIncurrentLine
+};
+
+// Places (or replaces) ONE segment of an order on a line and pushes every segment that now overlaps
+// it on the same line to the next free day. `segmentKey` says which segment is being edited/moved;
+// without a match a new segment is added, so an order can hold many segments on one line.
+function placeSegment(orders, orderId, line, pcs, days, startDate, endDate, holidays, segmentKey, learningCurveItems) {
+    const orderObj = findItem(orders, orderId);
+    if (!orderObj) return;
+    const segments = orderObj.lines || (orderObj.lines = []);
+    const index = segmentKey
+        ? segments.findIndex(segment => segmentKeyOf(segment) === segmentKey)
+        : segments.findIndex(segment => parseInt(segment.id) === parseInt(line.id));
+    const previous = index !== -1 ? segments[index] : null;
+    if (index !== -1) segments.splice(index, 1);
+    if (!(pcs > 0)) return;
+
+    const placed = {
+        ordersLineId: previous?.ordersLineId,
+        Line: line,
+        id: line.id,
+        lineId: line.id,
+        pcs: pcs,
+        startDate: getDateFromDateTimeFormat(startDate),
+        endDate: getDateFromDateTimeFormat(endDate),
+        days: days,
+        learningCurveItems: learningCurveItems || previous?.learningCurveItems || [],
+        capacity: line.capacity,
+        efficiency: line.efficiency
+    };
+    if (placed.ordersLineId === undefined || placed.ordersLineId === null) {
+        placed.tempKey = previous?.tempKey || segmentKey || newSegmentKey();
+    }
+    segments.push(placed);
+    const placedKey = segmentKeyOf(placed);
+
+    orders.forEach(otherOrder => {
+        [...(otherOrder.lines || [])].forEach(otherSegment => {
+            if (parseInt(otherSegment.id) !== parseInt(line.id)) return;
+            if (parseInt(otherOrder.id) === parseInt(orderId) && segmentKeyOf(otherSegment) === placedKey) return;
+            if (!segmentsOverlap(placed, otherSegment)) return;
+            const nextStart = new Date(placed.endDate);
+            nextStart.setDate(nextStart.getDate() + 1);
+            const otherDays = findDays(otherSegment.pcs || 0, otherSegment);
+            const otherEnd = findEndDate(nextStart, otherDays, holidays);
+            placeSegment(orders, otherOrder.id, line, otherSegment.pcs, otherDays, nextStart, otherEnd, holidays, segmentKeyOf(otherSegment));
+        });
+    });
 }
 
-function filterItem(itemArray, itemId) {
-    return itemArray.filter(item => parseInt(item.id) !== parseInt(itemId))
+export const orderAssignment = (orders, setOrders, order, line, pcs, days, startDate, endDate, holidays, segmentKey = null, learningCurveItems = null) => {
+    const newOrders = structuredClone(orders);
+    placeSegment(newOrders, order.id, line, pcs, days, startDate, endDate, holidays, segmentKey, learningCurveItems);
+    setOrders(newOrders);
 }
 
 export const getDateFromDateTimeFormat = (date) => {
@@ -117,15 +174,6 @@ export const getYearMonthFromDateTimeFormat = (date) => moment.utc(date).format(
 export const getYearFromDateTimeFormat = (date) => moment.utc(date).format("YYYY");
 export const getDateFromDateTimeFormatToDisplay = (date) => moment.utc(date).format("DD-MM-YYYY");
 
-
-function matchingDatesbetweenOrders(currentOrder, looporder, line) {
-    let currentOrderCurrentLine = currentOrder.lines.find(l => parseInt(l.id) === parseInt(line.id))
-    let loopOrderCurrentLine = looporder.lines.find(l => parseInt(l.id) === parseInt(line.id))
-    const currentOrderDates = getDateArray(new Date(currentOrderCurrentLine.startDate), new Date(currentOrderCurrentLine.endDate)).map(date => getDateFromDateTimeFormat(date));
-    let loopOrderDates = getDateArray(new Date(loopOrderCurrentLine.startDate), new Date(loopOrderCurrentLine.endDate)).map(date => getDateFromDateTimeFormat(date));
-    let matchingDates = currentOrderDates.filter((date) => loopOrderDates.includes(date));
-    return matchingDates.length
-}
 
 export const getEndDate = (startDate, days) => {
     const endDate = new Date(startDate);
@@ -189,9 +237,6 @@ const findItem = (itemArray, itemId) => {
     return itemArray.find(item => parseInt(item.id) === parseInt(itemId))
 }
 
-const findItemIndex = (itemArray, itemId) => {
-    return itemArray.findIndex(item => parseInt(item.id) === parseInt(itemId))
-}
 export function findNationalHolidaysBetweenDates(start, end, holidays) {
     const allDates = getDateArray(start, end);
     return allDates.filter(date => isNationalHoliday(date, holidays)).length

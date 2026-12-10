@@ -192,7 +192,7 @@ import { toast } from 'react-toastify';
 
 import { CapacityPlannerContext } from '../../CapacityPlanner';
 import { isHoliday, isSunday, isNationalHoliday } from './helper';
-import { sortWeekDaysIfLastWeek, getWeeksInMonth, isDateInPreviousWeek, getDaysUntilDelivery } from '../../helper';
+import { sortWeekDaysIfLastWeek, getWeeksInMonth, isDateInPreviousWeek, getDaysUntilDelivery, segmentKeyOf, getRemainingQty, segmentCoversDate } from '../../helper';
 
 // Height of everything ABOVE the calendar (header + toolbar + legend grid). Tune this number if the bottom is cut off or has a gap.
 const CALENDAR_HEIGHT = 'calc(100vh - 140px)';
@@ -207,6 +207,7 @@ const Calendar = () => {
         setCurrentOrder,
         setCurrentLine,
         setCurrentDate,
+        setCurrentSegmentKey,
         lines,
         manualSelect, setPreviousOrders, productionMode,
         calendarViewMode, calendarHalf, calendarWeek,
@@ -276,7 +277,26 @@ const Calendar = () => {
 
         const raw = ev.dataTransfer.getData("order");
         if (!raw) return;
-        const order = JSON.parse(raw);
+        const { __segmentKey: draggedSegmentKey, __segmentLineId: draggedSegmentLineId, ...order } = JSON.parse(raw);
+
+        // Always work from the live order (allocations come from the saved + edited plan, not from the dragged copy)
+        const liveOrder = orders.find(o => parseInt(o.id) === parseInt(order.id)) || order;
+
+        // A strip dragged within its own line is MOVED; anything else (order list, other line) is a NEW allocation
+        const movingSegment = draggedSegmentKey && parseInt(draggedSegmentLineId) === parseInt(line.id)
+            ? (liveOrder.lines || []).find(segment => segmentKeyOf(segment) === draggedSegmentKey)
+            : null;
+
+        if (!movingSegment) {
+            if (getRemainingQty(liveOrder) <= 0) {
+                toast.warning(`Order ${liveOrder.orderNo || ''} is already fully allocated. Open an existing strip to edit it.`);
+                return;
+            }
+            if ((liveOrder.lines || []).some(segment => parseInt(segment.id) === parseInt(line.id) && segmentCoversDate(segment, date))) {
+                toast.warning("This order is already planned on this line for that date. Click its strip to edit the allocation.");
+                return;
+            }
+        }
 
         // 1. Restrict to current week or above (cannot assign to previous week)
         if (isDateInPreviousWeek(date)) {
@@ -297,30 +317,26 @@ const Calendar = () => {
             toast.info(`Alert: Order delivery is more than 45 days away (${maxDeliveryDays} days).`);
         }
 
-        await setCurrentOrder(order);
+        await setCurrentOrder(liveOrder);
         await setCurrentLine(line);
         await setCurrentDate(date);
+        await setCurrentSegmentKey(movingSegment ? segmentKeyOf(movingSegment) : "");
         await setLineEntryConformation(true);
         setPreviousOrders(orders);
     }
 
-    const findOrderHasCurrentDate = (order, date, lineObj) => {
-        if (!(date || lineObj)) return false;
-        const line = order.lines.find(lineItem => parseInt(lineItem.id) === parseInt(lineObj.id));
-        if (line && line.startDate && line.endDate) {
-            const targetDateStr = getDateFromDateTimeFormat(date);
-            const lineStartStr = getDateFromDateTimeFormat(line.startDate);
-            const lineEndStr = getDateFromDateTimeFormat(line.endDate);
-            return targetDateStr >= lineStartStr && targetDateStr <= lineEndStr;
-        }
-        return false;
+    const findSegmentOnDate = (order, date, lineObj) => {
+        if (!(date || lineObj)) return null;
+        return (order.lines || []).find(lineItem =>
+            parseInt(lineItem.id) === parseInt(lineObj.id) && segmentCoversDate(lineItem, date)) || null;
     };
 
     const getOrderIfOrderPlacedInCurrentDate = (date, line) => {
-        let orderOnDate = orders.find(order => {
-            return findOrderHasCurrentDate(order, date, line)
-        })
-        return orderOnDate
+        for (const order of orders) {
+            const segment = findSegmentOnDate(order, date, line);
+            if (segment) return { order, segment };
+        }
+        return null;
     }
 
     const onDragOver = (e, cellKey) => {
@@ -423,14 +439,13 @@ const Calendar = () => {
                             <LineItem index={index} line={line} isLast={index >= (lines.length / 2)} />
                             {visibleDays.map((date, dIndex) => {
                                 const isPastWeek = isDateInPreviousWeek(date);
-                                const placedOrder = getOrderIfOrderPlacedInCurrentDate(date, line);
+                                const placement = getOrderIfOrderPlacedInCurrentDate(date, line);
+                                const placedOrder = placement?.order;
                                 const cellId = line.id + "/" + getDateFromDateTimeFormat(date);
                                 const bg = getBackgroundColor(date, holidays);
                                 const blocked = isNationalHoliday(date, holidays) || isPastWeek;
                                 const isHover = hoverCell === cellId && !blocked;
-                                const placedLine = placedOrder
-                                    ? placedOrder.lines.find(l => parseInt(l.id) === parseInt(line.id))
-                                    : null;
+                                const placedLine = placement?.segment || null;
 
                                 let showBar = false;
                                 let spanDays = 0;
@@ -480,6 +495,7 @@ const Calendar = () => {
                                                 width={barWidth}
                                                 tooltip={spanDays >= 10 ? null : (new Date(date).getDate() > 25 ? "left" : "right")}
                                                 order={placedOrder}
+                                                segment={placedLine}
                                                 line={line}
                                                 holidays={holidays}
                                                 startsBefore={startsBefore}
