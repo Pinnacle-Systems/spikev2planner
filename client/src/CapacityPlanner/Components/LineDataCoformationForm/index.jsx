@@ -418,6 +418,7 @@ const LineDataConformationForm = () => {
           <div className='flex items-baseline justify-between'>
             <h2 className='text-base font-semibold' style={{ color: '#000000' }}>
               Line schedule details - {currentLine?.name}
+              {currentOrder?.orderNo && <>{' - '}<span className='font-bold' style={{ color: '#000000' }}>{currentOrder.orderNo}</span></>}
               {selectedUnitName && <span style={{ color: '#2563eb' }}>{` (${selectedUnitName})`}</span>}
             </h2>
             {formattedDeliveryDate && (
@@ -469,7 +470,7 @@ const LineDataConformationForm = () => {
                 {lineItems.map((line, index) =>
                   <tr key={segmentKeyOf(line) || index} className={`${line.isCurrent ? 'bg-emerald-50' : 'hover:bg-slate-50'}`}>
                     <td className={`${cell} text-center text-slate-500`}> {index + 1}</td>
-                    <td className={`${cell} truncate ${line.isCurrent ? 'font-semibold text-slate-800' : 'text-slate-700'}`}> {line?.Line?.name}</td>
+                    <td className={`${cell} truncate ${line.isCurrent ? 'font-semibold text-slate-800' : 'text-slate-700'}`}> {line?.Line?.name}{selectedUnitName ? ` (${selectedUnitName})` : ''}</td>
                     <td className={`${cell} p-0.5`} >
                       <input
                         required

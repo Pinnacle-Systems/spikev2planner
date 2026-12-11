@@ -136,6 +136,7 @@ export default function PurchaseReport({
         buyer: item.buyer || "—",
         dDate: fmtDate(item.dDate),
         style: item.style || "—",
+        styleItem: item.styleItem || "—",
         quantity: Number(item.quantity) || 0,
         sam: item.sam !== undefined && item.sam !== null ? Number(item.sam) : "—",
       }));
@@ -149,6 +150,7 @@ export default function PurchaseReport({
       line: item.line || "—",
       orderNo: item.orderNo || "—",
       style: item.style || "—",
+      styleItem: item.styleItem || "—",
       orderDate: item.orderDate || "—",
       deliveryDate: item.deliveryDate || "—",
       pcs: Number(item.pcs) || 0,
@@ -395,6 +397,9 @@ export default function PurchaseReport({
 
       case "style":
         return <span className="text-xs text-gray-700">{row.style}</span>;
+
+      case "styleItem":
+        return <span className="text-xs text-gray-700">{row.styleItem}</span>;
 
       case "sam":
         return (
@@ -660,6 +665,7 @@ export default function PurchaseReport({
       line: 18,
       orderNo: 20,
       style: 20,
+      styleItem: 24,
       deliveryDate: 15,
       orderDate: 15,
       dDate: 15,
