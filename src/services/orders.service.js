@@ -25,6 +25,7 @@ async function get(req) {
 
         searchOrderNo,
         searchStyleNo,
+        searchStyleItem,
         searchDeliveryDate,
         searchOrderDate,
         searchBuyerName,
@@ -123,6 +124,8 @@ async function get(req) {
                 item.orderNo?.toLowerCase().includes(searchOrderNo.toLowerCase())) &&
             (!searchStyleNo ||
                 item.style?.toLowerCase().includes(searchStyleNo.toLowerCase())) &&
+            (!searchStyleItem ||
+                item.styleItem?.toLowerCase().includes(searchStyleItem.toLowerCase())) &&
             (!searchBuyerName ||
                 item.buyer?.toLowerCase().includes(searchBuyerName.toLowerCase())) &&
             (!searchQty ||

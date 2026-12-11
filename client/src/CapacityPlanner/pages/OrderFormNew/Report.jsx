@@ -12,6 +12,8 @@ const Report = ({ orders, setId, onDelete, onView, allData,
     setSearchOrderNo,
     searchStyleNo,
     setSearchStyleNo,
+    searchStyleItem,
+    setSearchStyleItem,
     searchDeliveryDate,
     setSearchDeliveryDate,
     searchOrderDate,
@@ -174,6 +176,10 @@ const Report = ({ orders, setId, onDelete, onView, allData,
                                         <div>Style</div>
 
                                     </th>
+                                    <th className="w-64  px-3   font-bold text-[13px] text-gray-900  text-center ">
+                                        <div>Style Item</div>
+
+                                    </th>
                                     <th className="w-18   px-3  font-bold text-[13px]  text-gray-900  text-center ">
                                         <div>Quantity</div>
 
@@ -251,6 +257,18 @@ const Report = ({ orders, setId, onDelete, onView, allData,
                                     <th className="  px-1 font-bold text-[13px]  text-gray-900  text-center w-32">
                                         <input
                                             type="text"
+                                            className="text-black h-5 bg-white  w-full   px-1 focus:outline-none border  border-gray-400 rounded-md"
+                                            placeholder="Search"
+                                            value={searchStyleItem}
+                                            onChange={(e) => {
+                                                setSearchStyleItem(e.target.value);
+                                            }}
+                                        />
+                                    </th>
+
+                                    <th className="  px-1 font-bold text-[13px]  text-gray-900  text-center w-32">
+                                        <input
+                                            type="text"
                                             className="text-black h-5 bg-white   w-full   px-1 focus:outline-none border  border-gray-400 rounded-md"
                                             placeholder="Search"
                                             value={searchQty}
@@ -278,7 +296,7 @@ const Report = ({ orders, setId, onDelete, onView, allData,
                                 <tbody className="border-2">
                                     {(currentItems || []).length === 0 && (
                                         <tr>
-                                            <td colSpan={8} className="py-4 text-center text-[13px] text-gray-500">
+                                            <td colSpan={9}className="py-4 text-center text-[13px] text-gray-500">
                                                 No records found
                                             </td>
                                         </tr>
@@ -308,6 +326,7 @@ const Report = ({ orders, setId, onDelete, onView, allData,
                                                     {getDateFromDateTimeFormatToDisplay(dataObj.dDate)}
                                                 </td>
                                                 <td className="py-1.5 text-left">{dataObj.style} </td>
+                                                <td className="py-1.5 text-left">{dataObj.styleItem || ""} </td>
                                                 <td className="py-1.5  px-2 text-right">{parseFloat(dataObj.quantity).toFixed(2)} </td>
 
                                                 <td className="px-2 h-8">

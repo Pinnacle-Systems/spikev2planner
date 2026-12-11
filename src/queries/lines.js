@@ -18,6 +18,7 @@ export async function getPlannedOrdersReport() {
                     orderNo: true,
                     dDate: true,
                     style: true,
+                    styleItem: true,
                     createdAt: true
                 }
             }
@@ -55,6 +56,7 @@ export async function getPlannedOrdersReport() {
                 line: line.Line?.name || "",
                 orderNo: line.Orders?.orderNo || "",
                 style: line.Orders?.style || "",
+                styleItem: line.Orders?.styleItem || "",
                 // Order Date = Orders.createdAt (a timestamp, shown in the server's local day); empty when missing
                 orderDate: line.Orders?.createdAt ? moment(line.Orders.createdAt).format("DD-MM-YYYY") : "",
                 deliveryDate: getDateFromDateTimeFormatToDisplay(line.Orders?.dDate)

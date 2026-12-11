@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useContext, useMemo } from 'react';
+import React, { useCallback, useEffect, useContext, useMemo, useRef } from 'react';
 import moment from 'moment/moment';
 import { ORDERS_API } from '../../../Constants/Api';
 import axios from 'axios';
@@ -137,6 +137,13 @@ const SelectionPanel = () => {
         setSelectedUnit(sessionStorage.getItem("selectedUnit") || "");
     }, [setSelectedUnit]);
 
+    // Open the Unit dropdown once, on initial page load (focusing it opens the list)
+    const unitSelectRef = useRef(null);
+    useEffect(() => {
+        const timeoutId = setTimeout(() => unitSelectRef.current?.focus(), 0);
+        return () => clearTimeout(timeoutId);
+    }, []);
+
     const unitOptions = (units || [])?.map((item) => ({
         value: item.id,
         label: item?.name || "",
@@ -167,6 +174,7 @@ const SelectionPanel = () => {
                     {units.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
                 </select> */}
                     <SearchableTableCellSelect
+                        ref={unitSelectRef}
                         value={selectedUnit}
                         options={unitOptions}
                         onChange={(value) => {

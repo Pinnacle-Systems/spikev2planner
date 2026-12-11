@@ -11,6 +11,7 @@ export const PLANNED_COLUMNS = [
   { key: "line", label: "Line", w: "140px", align: "center" },
   { key: "orderNo", label: "Order No", w: "150px", align: "left" },
   { key: "style", label: "Style No", w: "150px", align: "left" },
+  { key: "styleItem", label: "Style Item", w: "180px", align: "left" },
   { key: "orderDate", label: "Order Date", w: "130px", align: "center" },
   { key: "deliveryDate", label: "Delivery Date", w: "130px", align: "center" },
   { key: "pcs", label: "Pcs", w: "120px", align: "right" },
@@ -22,6 +23,7 @@ export const UNPLANNED_COLUMNS = [
   { key: "buyer", label: "Buyer", w: "160px", align: "left" },
   { key: "dDate", label: "Delivery Date", w: "130px", align: "center" },
   { key: "style", label: "Style", w: "150px", align: "left" },
+  { key: "styleItem", label: "Style Item", w: "180px", align: "left" },
   { key: "quantity", label: "Quantity", w: "130px", align: "right" },
   { key: "sam", label: "SAM", w: "100px", align: "right" },
 ];
